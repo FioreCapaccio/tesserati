@@ -3,7 +3,7 @@
 
 const crypto = require('crypto');
 const Corsi = require('./corsi');
-const { latestByPerson } = require('./reminders');
+const { latestByPerson, isMinor } = require('./reminders');
 
 const pad = (n) => String(n).padStart(2, '0');
 const fold = (s) => String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -126,7 +126,57 @@ function cleanDescr(d) {
 const payerKey = (d) => fold(cleanDescr(d)).split(' ').slice(0, 2).join(' ');
 
 function hashOf(mv, n) {
-  return crypto.createHash('sha1').update([mv.date, mv.avere, fold(mv.descr), n].join('|')).digest('hex').slice(0, 16);
+  const parts = [mv.date, mv.avere, fold(mv.descr), n];
+  if (mv.dare) parts.push(`d${mv.dare}`);   // le uscite hanno il loro importo; per le entrate l'impronta resta quella di sempre
+  return crypto.createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 16);
+}
+
+// Aggiunge a ogni movimento la sua impronta (movimenti identici nello stesso giorno hanno numeri d'ordine diversi).
+function withHashes(movements) {
+  const seen = {};
+  const out = [];
+  for (const mv of movements) {
+    if (!mv.date) continue;
+    if (mv.hash) { out.push(mv); continue; }
+    const k = `${mv.date}|${mv.avere}|${fold(mv.descr)}|${mv.dare || ''}`;
+    seen[k] = (seen[k] || 0) + 1;
+    out.push({ ...mv, hash: hashOf(mv, seen[k]) });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- archivio degli estratti
+const quarterOf = (date) => `${date.slice(0, 4)}-Q${Math.floor((Number(date.slice(5, 7)) - 1) / 3) + 1}`;
+function quarterRange(q) {
+  const m = /^(\d{4})-Q([1-4])$/.exec(q || '');
+  if (!m) return null;
+  const s = (Number(m[2]) - 1) * 3 + 1, e = s + 2;
+  return { da: `${m[1]}-${pad(s)}-01`, a: `${m[1]}-${pad(e)}-${pad(new Date(Date.UTC(Number(m[1]), e, 0)).getUTCDate())}` };
+}
+
+// Memorizza i movimenti dell'estratto: trimestre, periodo parziale o anno intero si sommano senza doppioni.
+function storeStatement(state, parsed, name, now = new Date()) {
+  state.bankMov = state.bankMov || {}; state.bankFiles = state.bankFiles || [];
+  const movs = withHashes(parsed.movements);
+  let nuovi = 0;
+  for (const m of movs) {
+    if (state.bankMov[m.hash]) continue;
+    state.bankMov[m.hash] = { date: m.date, valuta: m.valuta || null, avere: m.avere || null, dare: m.dare || null, descr: m.descr };
+    nuovi++;
+  }
+  const dates = movs.map((m) => m.date).sort(), q = reconcile(parsed);
+  const entry = { name, at: now.toISOString(), n: movs.length, nuovi, da: dates[0] || null, a: dates[dates.length - 1] || null, quadra: q ? q.ok : null };
+  state.bankFiles.push(entry);
+  return { ...entry, quadratura: q };
+}
+const storedStatements = (state) => ({ movements: Object.entries(state.bankMov || {}).map(([hash, m]) => ({ ...m, hash })) });
+function clearStatements(state) { state.bankMov = {}; state.bankFiles = []; }
+
+// Trimestri presenti tra i movimenti memorizzati, dal più recente.
+function quartersOf(state) {
+  const n = {};
+  for (const m of Object.values(state.bankMov || {})) { const q = quarterOf(m.date); n[q] = (n[q] || 0) + 1; }
+  return Object.keys(n).sort().reverse().map((id) => ({ id, n: n[id] }));
 }
 
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -173,19 +223,21 @@ function suggestTarget(state, p, mv) {
   return { target: t, reasons, sure, warn };
 }
 
+// Nome dell'ordinante a occhio (le prime due parole): serve solo da suggerimento per l'intestatario della ricevuta, si corregge a mano.
+const payerGuess = (cleaned) => (String(cleaned).replace(/[^\p{L}' ]/gu, ' ').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(' '));
+
 // Per ogni entrata che sembra un bonifico: candidati, voce suggerita, fiducia.
-function analyze(state, parsed, { all = false } = {}) {
+function analyze(state, parsed, { all = false, quarter = null } = {}) {
   const bank = state.bank || {}, aliases = state.bankAliases || {};
-  const seen = {};
+  const range = quarterRange(quarter);
   const people = Object.values(state.persons).map((p) => ({ p, cog: fold(p.cognome).split(' ').filter(Boolean), nom: fold(p.nome).split(' ').filter(Boolean) }));
   const out = [];
   let registrati = 0, scartati = 0;
-  for (const mv of parsed.movements) {
-    if (!(mv.avere > 0) || !mv.date) continue;
+  const movs = withHashes(parsed.movements).filter((m) => !range || (m.date >= range.da && m.date <= range.a));
+  for (const mv of movs) {
+    if (!(mv.avere > 0)) continue;
     if (!all && !isBonifico(mv.descr)) { scartati++; continue; }
-    const k = `${mv.date}|${mv.avere}|${fold(mv.descr)}`;
-    seen[k] = (seen[k] || 0) + 1;
-    const hash = hashOf(mv, seen[k]);
+    const hash = mv.hash;
     if (bank[hash]) { registrati++; continue; }
     const cleaned = cleanDescr(mv.descr), tokens = new Set(fold(cleaned).split(' ')), pk = payerKey(mv.descr);
     const cand = [];
@@ -198,13 +250,13 @@ function analyze(state, parsed, { all = false } = {}) {
     const sg = first ? suggestTarget(state, first, mv) : null;
     const confidence = !first ? 'bassa' : cand.length === 1 && cand[0].how !== 'cognome' && sg.sure ? 'alta' : cand[0].how === 'cognome' || cand.length > 1 ? 'bassa' : 'media';
     out.push({
-      hash, date: mv.date, valuta: mv.valuta, importo: mv.avere, descr: cleaned, payerKey: pk,
+      hash, date: mv.date, valuta: mv.valuta, importo: mv.avere, descr: cleaned, payerKey: pk, payer: payerGuess(cleaned),
       candidates: cand.map((c) => ({ ...c, nome: `${state.persons[c.personId].cognome} ${state.persons[c.personId].nome}`.trim() })),
       personId: first ? first.id : null, target: sg ? sg.target : null, reasons: sg ? sg.reasons : [], warn: sg ? sg.warn : [], confidence,
     });
   }
-  const dates = parsed.movements.map((m) => m.date).filter(Boolean).sort();
-  return { proposals: out, registrati, scartati, movimenti: parsed.movements.length, periodo: dates.length ? { da: dates[0], a: dates[dates.length - 1] } : null, quadratura: reconcile(parsed) };
+  const dates = movs.map((m) => m.date).sort();
+  return { proposals: out, registrati, scartati, movimenti: movs.length, periodo: dates.length ? { da: dates[0], a: dates[dates.length - 1] } : null, quadratura: reconcile(parsed) };
 }
 
 // ---------------------------------------------------------------- conferma
@@ -221,6 +273,8 @@ function applyBank(state, items, now = new Date()) {
     const who = p ? `${p.cognome} ${p.nome}`.trim() : it.personId;
     if (!p) { errors.push(`${it.date}: tesserato non trovato.`); continue; }
     if (!t) { errors.push(`${who}: voce non valida.`); continue; }
+    const payer = String(it.payer || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (payer && isMinor(p.nascita, it.date)) p.genitore = payer;   // minorenne: il pagante è il genitore e resta sulla scheda
     const nuovoCorsista = t.kind !== 'tessera' && !p.corsista;   // chi paga una rata o l'iscrizione al corso è un corsista: lo si segna
     const m = latest.get(p.id);
     if (!m) { errors.push(`${who}: nessuna tessera.`); continue; }
@@ -228,11 +282,11 @@ function applyBank(state, items, now = new Date()) {
     if (t.kind === 'tessera') {
       m.bonifico = { date: it.date, importo: it.importo, bank: it.hash };
       m.paymentMethod = 'Bonifico'; m.quota = money2(it.importo);
-      rows.push({ key: m.key, tipo: 'annuale', quota: money2(it.importo), method: 'Bonifico', minDate: it.date, fresh: !!m.printed });   // tessera già stampata: nuova ricevuta, non una ristampa
+      rows.push({ key: m.key, tipo: 'annuale', quota: money2(it.importo), method: 'Bonifico', minDate: it.date, fresh: !!m.printed, intestatario: payer || undefined });   // tessera già stampata: nuova ricevuta, non una ristampa
     } else {
       const slot = t.kind === 'iscrizione' ? Corsi.ISCRIZIONE : t.ym;
       Corsi.setPay(state, p.id, t.season, slot, 'pagato', { at, manual: false, method: 'Bonifico', importo: it.importo, bank: it.hash });
-      rows.push({ key: m.key, tipo: 'corso', voce: t.kind === 'iscrizione' ? 'iscrizione' : 'rata', periodo: t.ym || undefined, quota: money2(it.importo), method: 'Bonifico', minDate: it.date });
+      rows.push({ key: m.key, tipo: 'corso', voce: t.kind === 'iscrizione' ? 'iscrizione' : 'rata', periodo: t.ym || undefined, quota: money2(it.importo), method: 'Bonifico', minDate: it.date, intestatario: payer || undefined });
     }
     state.bank[it.hash] = { status: 'confermato', date: it.date, importo: it.importo, descr: shortDescr(it.descr), personId: p.id, target: it.targetKey, at: now.toISOString() };
     // Se il nome sul bonifico non è quello del tesserato (genitore, altro familiare) si ricorda per le volte dopo.
@@ -252,4 +306,4 @@ function ignoreBank(state, items, now = new Date()) {
   for (const it of items) state.bank[it.hash] = { status: 'ignorato', date: it.date, importo: it.importo, descr: shortDescr(it.descr), at: now.toISOString() };
 }
 
-module.exports = { fold, money, isoDate, parsePdfTokens, parseTable, reconcile, isBonifico, cleanDescr, payerKey, hashOf, nearestMonth, targetKey, parseTargetKey, suggestTarget, analyze, applyBank, ignoreBank, MESI };
+module.exports = { fold, money, isoDate, parsePdfTokens, parseTable, reconcile, isBonifico, cleanDescr, payerKey, hashOf, withHashes, storeStatement, storedStatements, clearStatements, quartersOf, quarterOf, quarterRange, payerGuess, nearestMonth, targetKey, parseTargetKey, suggestTarget, analyze, applyBank, ignoreBank, MESI };

@@ -173,7 +173,7 @@ function listView() {
       ${todoMode ? '' : sel('stato', [['', 'Ogni stato'], ['Attivo', 'Attivo'], ['Sospeso', 'Sospeso']], f.stato)}
       ${sel('scad', [['', 'Ogni scadenza'], ['expired', 'Scadute'], ['soon', `Entro ${S().soonDays} giorni`], ['warn', `Entro ${S().warnDays} giorni`], ['ok', 'Valide']], f.scad)}
       ${todoMode ? '' : sel('stampa', [['', 'Ricevuta: tutte'], ['todo', 'Da stampare'], ['done', 'Già stampate']], f.stampa)}
-      ${todoMode ? '' : sel('corsisti', [['', 'Tutti i tesserati'], ['si', 'Solo corsisti'], ['bonifico', 'Bonifico: ricevuta da stampare']], f.corsisti || '')}
+      ${sel('corsisti', [['', 'Tutti i tesserati'], ['si', 'Solo corsisti'], ['bonifico', 'Bonifico: ricevuta da stampare'], ['minori', 'Solo minorenni'], ['minori-senza', 'Minorenni senza genitore indicato']], f.corsisti || '')}
       ${todoMode ? '' : `<label class="check"><input type="checkbox" data-filter="latestOnly" ${f.latestOnly ? 'checked' : ''}> Solo ultima tessera</label>`}
     </div>
     <div id="selbar"></div>
@@ -201,10 +201,12 @@ function filteredRows() {
   if (f.scad) rows = rows.filter((r) => r.st === f.scad);
   if (!todoMode && f.corsisti === 'si') rows = rows.filter((r) => r.p.corsista);
   if (!todoMode && f.corsisti === 'bonifico') rows = rows.filter((r) => bonificoPending(r.p, r.m));
+  if (f.corsisti === 'minori') rows = rows.filter((r) => isMinorP(r.p));
+  if (f.corsisti === 'minori-senza') rows = rows.filter((r) => isMinorP(r.p) && !r.p.genitore);
   if (!todoMode && f.stampa) rows = rows.filter((r) => (f.stampa === 'todo') === !r.m.printed);
   if (q.length) {
     rows = rows.filter((r) => {
-      const hay = norm([r.p.nome, r.p.cognome, r.p.cognome + ' ' + r.p.nome, r.p.id, r.p.cf, r.p.email, r.p.cell, r.p.citta, r.p.indirizzo, r.p.professione].join(' '));
+      const hay = norm([r.p.nome, r.p.cognome, r.p.cognome + ' ' + r.p.nome, r.p.id, r.p.cf, r.p.email, r.p.cell, r.p.citta, r.p.indirizzo, r.p.professione, r.p.genitore].join(' '));
       return q.every((t) => hay.includes(t));
     });
   }
@@ -221,10 +223,10 @@ function renderTable() {
   const MAX = 800;
   tb.innerHTML = rows.slice(0, MAX).map((r) => {
     const { m, p } = r;
-    const minor = age(p.nascita) != null && age(p.nascita) < 18;
-    return `<tr data-key="${esc(m.key)}" class="${App.detailKey === m.key ? 'active' : ''}">
+    const minor = isMinorP(p);
+    return `<tr data-key="${esc(m.key)}" class="${App.detailKey === m.key ? 'active' : ''} ${minor ? 'minor-row' : ''}">
       <td class="cbx"><input type="checkbox" data-sel="${esc(m.key)}" ${App.sel.has(m.key) ? 'checked' : ''} aria-label="Seleziona ${esc(p.cognome)} ${esc(p.nome)}"></td>
-      <td class="name">${esc(p.cognome)} ${esc(p.nome)}${minor ? ' <span class="badge neutral">minorenne</span>' : ''}${p.manual ? ' <span class="badge neutral">manuale</span>' : ''}${p.corsista ? ' <span class="badge neutral">corsista</span>' : ''}${bonificoPending(p, m) ? ' <span class="badge todo" title="Pagamento con bonifico confermato: ricevuta da stampare">bonifico</span>' : ''}<small>${esc(p.email)}</small></td>
+      <td class="name">${esc(p.cognome)} ${esc(p.nome)}${minor ? (p.genitore ? ` <span class="badge minor" title="Genitore pagante: ${esc(p.genitore)}">MINORENNE · genitore: ${esc(p.genitore)}</span>` : ' <span class="badge minor todo-parent" title="Minorenne: indica il genitore che paga, sarà l’intestatario della ricevuta">MINORENNE · da associare al genitore pagante</span>') : ''}${p.manual ? ' <span class="badge neutral">manuale</span>' : ''}${p.corsista ? ' <span class="badge neutral">corsista</span>' : ''}${bonificoPending(p, m) ? ' <span class="badge todo" title="Pagamento con bonifico confermato: ricevuta da stampare">bonifico</span>' : ''}<small>${esc(p.email)}</small></td>
       <td class="num opt">${esc(p.id)}</td>
       <td class="opt">${fmt(p.nascita)}</td>
       <td class="opt">${esc(p.citta) || '<span style="color:var(--muted)">—</span>'}</td>
@@ -307,6 +309,7 @@ function renderDrawer() {
         <dt>Provincia nascita</dt><dd>${esc(p.provNascita) || '<span style="color:var(--muted)">Estero / non indicata</span>'}</dd>
         <dt>Codice fiscale</dt><dd>${esc(p.cf)}</dd>
         <dt>Corsista</dt><dd><label class="check" style="color:var(--ink)"><input type="checkbox" id="corsista" ${p.corsista ? 'checked' : ''}> È un corsista (compare nel Calendario corsisti)</label></dd>
+ ${isMinorP(p) ? `<dt>Genitore pagante</dt><dd><div class="bkminor"><span class="badge minor">MINORENNE</span><input class="field" id="genitore" list="people-dl" value="${esc(p.genitore || '')}" maxlength="120" placeholder="Nome e cognome del genitore (anche se non in archivio)" autocomplete="off" aria-label="Genitore pagante, intestatario della ricevuta"></div>${peopleDatalist()}<div class="why" style="margin-top:4px">Compare come intestatario sulle ricevute del minorenne.</div></dd>` : ''}
         <dt>Professione</dt><dd><input class="field" id="professione" value="${esc(p.professione || '')}" maxlength="120" placeholder="facoltativa" autocomplete="off" aria-label="Professione svolta" style="width:100%"></dd>
       </dl></div>
       <div class="d-sec"><h3>Contatti e residenza</h3><dl class="kv">
@@ -429,60 +432,90 @@ function bonificoPending(p, m) {
   return !!(p && p.corso && Object.values(p.corso).some((slots) => Object.values(slots).some((v) => v.bank && v.no == null)));
 }
 const personLabel = (p) => `${p.cognome} ${p.nome} (ID ${p.id})`;
+// Voci tra cui scegliere per ogni bonifico: tessera, iscrizione al corso, rate. Chi paga una rata diventa corsista alla conferma.
 function voceOptionsFor(person, date, current) {
-  const list = ['tessera'];
-  if (person && person.corsista) { const s = seasonOfDate(date); for (const y of [s, s - 1]) list.push(`iscrizione:${y}`, ...seasonMonthsJs(y).map((ym) => `rata:${ym}`)); }
+  const list = ['tessera'], s = seasonOfDate(date);
+  for (const y of [s, s - 1]) list.push(`iscrizione:${y}`, ...seasonMonthsJs(y).map((ym) => `rata:${ym}`));
   if (current && !list.includes(current)) list.unshift(current);
   return list;
 }
+const isMinorP = (p) => !!p && age(p.nascita) != null && age(p.nascita) < 18;
+const peopleDatalist = () => `<datalist id="people-dl">${Object.values(App.data.persons).map((p) => `<option value="${esc(`${p.cognome} ${p.nome}`.trim())}"></option>`).join('')}</datalist>`;
 const BK_CONF = { alta: ['ok', 'Fiducia alta'], media: ['warn', 'Da controllare'], bassa: ['expired', 'Da abbinare'] };
 
+// Genitore pagante proposto per un minorenne: quello già sulla scheda, altrimenti il nome sul bonifico (se non è il minore stesso).
+function payerFor(person, prop) {
+  if (!isMinorP(person)) return '';
+  if (person.genitore) return person.genitore;
+  const own = String(person.cognome).toLowerCase().split(/\s+/);
+  return own.some((w) => w && prop.payer.toLowerCase().includes(w)) ? '' : prop.payer;
+}
 function bkSetResult(res) {
   const rows = {};
-  for (const p of res.proposals) rows[p.hash] = { inc: p.confidence !== 'bassa' && !!p.personId, personId: p.personId, target: p.target ? targetKeyJs(p.target) : 'tessera' };
-  App.bk = { res, rows };
+  for (const p of res.proposals) {
+    const person = p.personId ? App.data.persons[p.personId] : null;
+    rows[p.hash] = { inc: p.confidence !== 'bassa' && !!p.personId, personId: p.personId, target: p.target ? targetKeyJs(p.target) : 'tessera', payer: person ? payerFor(person, p) : '' };
+  }
+  App.bk = { res, rows, loaded: res.loaded || null };
 }
 const targetKeyJs = (t) => (t.kind === 'tessera' ? 'tessera' : t.kind === 'iscrizione' ? `iscrizione:${t.season}` : `rata:${t.ym}`);
+const bkOpts = () => (App.bkOpts = App.bkOpts || { all: false, quarter: '' });
+async function loadBk() {
+  if (App.bkLoading) return;
+  App.bkLoading = true;
+  try { bkSetResult(await window.api.bankView(bkOpts())); }
+  catch (e) { toast('Errore: ' + e.message); }
+  finally { App.bkLoading = false; if (App.view === 'bonifici' && App.bk) render(); }
+}
+const quarterLabel = (q) => `${q.slice(5)} ${q.slice(0, 4)} (${['gen–mar', 'apr–giu', 'lug–set', 'ott–dic'][Number(q[6]) - 1]})`;
 
 function bonificiView() {
   const bk = App.bk;
-  const head = `<div class="page-head"><div><h1>Bonifici</h1><p>Carica l’estratto conto della banca (PDF, Excel o CSV): trovo i bonifici in entrata, li abbino ai tesserati e preparo le ricevute. Il file viene solo letto: non viene copiato né salvato.</p></div>
-    <button class="btn primary" data-act="bank-open">${ICON.bank} ${bk ? 'Carica un altro estratto' : 'Carica estratto conto…'}</button></div>`;
-  if (!bk) return head + '<div class="empty"><h2>Nessun estratto caricato</h2><p>Scegli il file scaricato dalla banca. Controllo anche che i movimenti quadrino con i saldi, così so che la lettura è completa.</p></div>';
-  const r = bk.res, q = r.quadratura;
+  const head = `<div class="page-head"><div><h1>Bonifici</h1><p>Carica gli estratti conto della banca (PDF, Excel o CSV): uno per trimestre, anche parziali o dell’intero anno. I movimenti si memorizzano nell’archivio senza doppioni; trovo i bonifici in entrata, li abbino ai tesserati e preparo le ricevute.</p></div>
+    <button class="btn primary" data-act="bank-open">${ICON.bank} Carica estratto conto…</button></div>`;
+  if (!bk) { loadBk(); return head + '<div class="empty"><h2>Lettura dell’archivio…</h2></div>'; }
+  const r = bk.res, q = bk.loaded && bk.loaded.quadratura;
+  if (!r.stored) return head + '<div class="empty"><h2>Nessun estratto memorizzato</h2><p>Scegli il file scaricato dalla banca. Controllo anche che i movimenti quadrino con i saldi, così so che la lettura è completa.</p></div>';
   const sel = r.proposals.filter((p) => bk.rows[p.hash].inc && bk.rows[p.hash].personId);
   const tot = sel.reduce((a, p) => a + p.importo, 0);
-  const summary = `<div class="bkbar"><span><b>${esc(r.name)}</b>${r.periodo ? ` · dal ${fmt(r.periodo.da)} al ${fmt(r.periodo.a)}` : ''} · ${nfmt(r.movimenti)} movimenti</span>
-    ${q ? (q.ok ? `<span class="badge ok" title="Saldo iniziale ${eur(q.saldoIniziale)} + entrate ${eur(q.entrate)} − uscite ${eur(q.uscite)} = saldo finale ${eur(q.saldoFinale)}">✓ Quadratura dei saldi</span>` : `<span class="badge expired" title="Mancano ${eur(q.differenza)}">✕ I movimenti non quadrano con i saldi (differenza ${eur(q.differenza)}): la lettura potrebbe essere incompleta</span>`) : '<span class="badge neutral">Quadratura non disponibile in questo file</span>'}
-    <span class="badge neutral">${nfmt(r.proposals.length)} da controllare</span>${r.registrati ? `<span class="badge neutral">${nfmt(r.registrati)} già registrati</span>` : ''}
+  const files = `<details class="bkfiles"><summary>Estratti memorizzati: <b>${nfmt(r.files.length)}</b> ${r.files.length === 1 ? 'file' : 'file'} · <b>${nfmt(r.stored)}</b> movimenti</summary>
+    <table class="bkft"><tbody>${r.files.slice().reverse().map((f) => `<tr><td>${esc(f.name)}</td><td>${f.da ? `dal ${fmt(f.da)} al ${fmt(f.a)}` : ''}</td><td>${nfmt(f.n)} movimenti${f.nuovi !== f.n ? ` (${nfmt(f.nuovi)} nuovi)` : ''}</td><td>${f.quadra === true ? '<span class="badge ok">✓ quadra</span>' : f.quadra === false ? '<span class="badge expired">✕ non quadra</span>' : '<span class="badge neutral">senza saldi</span>'}</td><td>${new Date(f.at).toLocaleDateString('it-IT')}</td></tr>`).join('')}</tbody></table>
+    <button class="btn sm danger" data-act="bank-clear">Elimina gli estratti memorizzati</button> <span class="why">I bonifici già confermati o ignorati restano registrati.</span></details>`;
+  const loaded = bk.loaded ? `<span class="badge neutral">Letto ${esc(bk.loaded.name)}: ${nfmt(bk.loaded.n)} movimenti, ${nfmt(bk.loaded.nuovi)} nuovi</span>${q ? (q.ok ? `<span class="badge ok" title="Saldo iniziale ${eur(q.saldoIniziale)} + entrate ${eur(q.entrate)} − uscite ${eur(q.uscite)} = saldo finale ${eur(q.saldoFinale)}">✓ Quadratura dei saldi</span>` : `<span class="badge expired" title="Mancano ${eur(q.differenza)}">✕ I movimenti non quadrano con i saldi (differenza ${eur(q.differenza)}): la lettura potrebbe essere incompleta</span>`) : '<span class="badge neutral">Quadratura non disponibile in questo file</span>'}` : '';
+  const summary = `<div class="bkbar"><label>Periodo <select class="field" data-bkq>
+      <option value="">Tutti gli estratti</option>${r.quarters.map((x) => `<option value="${x.id}" ${x.id === r.quarter ? 'selected' : ''}>${quarterLabel(x.id)} · ${x.n} mov.</option>`).join('')}</select></label>
+    ${loaded}<span class="badge neutral">${nfmt(r.proposals.length)} da controllare</span>${r.registrati ? `<span class="badge neutral">${nfmt(r.registrati)} già registrati</span>` : ''}
     <label class="check"><input type="checkbox" data-bkall ${r.all ? 'checked' : ''}> Mostra anche le altre entrate (${nfmt(r.scartati)} escluse: POS, incassi, commissioni)</label></div>`;
   const rowsHtml = r.proposals.map((p) => {
-    const st = bk.rows[p.hash], person = st.personId ? App.data.persons[st.personId] : null;
+    const st = bk.rows[p.hash], person = st.personId ? App.data.persons[st.personId] : null, minor = isMinorP(person);
     const [cls, lab] = BK_CONF[p.confidence];
     const opts = voceOptionsFor(person, p.date, st.target);
     const notes = [...p.reasons.map((x) => `<span class="why">${esc(x)}</span>`), ...p.warn.map((x) => `<span class="warnx">⚠ ${esc(x)}</span>`),
       person && p.candidates.length > 1 ? `<span class="why">altri possibili: ${esc(p.candidates.filter((c) => c.personId !== st.personId).map((c) => c.nome).join(', '))}</span>` : '',
       person && st.target === 'tessera' && Object.values(App.data.memberships).some((m) => m.personId === person.id && m.printed && !m.bonifico) ? '<span class="why">la tessera ha già una ricevuta stampata</span>' : '',
       person && st.target !== 'tessera' && !person.corsista ? '<span class="why">alla conferma verrà segnato come corsista</span>' : ''].filter(Boolean).join(' · ');
-    return `<tr data-bkrow="${esc(p.hash)}" class="bk-${p.confidence}">
+    const minorBox = minor ? `<div class="bkminor"><span class="badge minor">MINORENNE · genitore pagante</span><input class="field" list="people-dl" data-bkpay="${esc(p.hash)}" value="${esc(st.payer)}" placeholder="Nome e cognome del genitore (anche se non in archivio)" autocomplete="off" aria-label="Genitore pagante, intestatario della ricevuta"></div>` : '';
+    return `<tr data-bkrow="${esc(p.hash)}" class="bk-${p.confidence} ${minor ? 'bk-minor' : ''}">
       <td class="cbx"><input type="checkbox" data-bkinc="${esc(p.hash)}" ${st.inc ? 'checked' : ''} aria-label="Includi" title="${person ? 'Includi nella conferma' : 'Prima scegli a chi abbinarlo'}"></td>
       <td class="num">${fmt(p.date)}</td><td class="num"><b>${eur(p.importo)}</b></td>
       <td><div class="bkdesc" title="${esc(p.descr)}">${esc(p.descr)}</div>${notes ? `<div class="bknotes">${notes}</div>` : ''}</td>
-      <td><button class="btn sm ${person ? '' : 'primary'} bkpick" data-act="bank-pick" data-h="${esc(p.hash)}" title="${person ? 'Cambia il tesserato' : 'Scegli il tesserato a cui abbinarlo'}">${person ? esc(`${person.cognome} ${person.nome}`) : 'Abbina a un tesserato…'}</button></td>
-      <td><select class="field" data-bkv="${esc(p.hash)}" ${person ? '' : 'disabled'} aria-label="Per">${opts.map((o) => `<option value="${esc(o)}" ${o === st.target ? 'selected' : ''}>${esc(voceLabel(o))}</option>`).join('')}</select></td>
+      <td><button class="btn sm ${person ? '' : 'primary'} bkpick" data-act="bank-pick" data-h="${esc(p.hash)}" title="${person ? 'Cambia il tesserato' : 'Scegli il tesserato a cui abbinarlo'}">${person ? esc(`${person.cognome} ${person.nome}`) : 'Abbina a un tesserato…'}</button>${minorBox}</td>
+      <td><select class="field" data-bkv="${esc(p.hash)}" aria-label="Per: tessera o quota del corso">${opts.map((o) => `<option value="${esc(o)}" ${o === st.target ? 'selected' : ''}>${esc(voceLabel(o))}</option>`).join('')}</select></td>
       <td><span class="badge ${cls}">${lab}</span></td>
       <td><button class="btn sm ghost" data-act="bank-ignore" data-h="${esc(p.hash)}" title="Non è un pagamento di un tesserato: non riproporlo">Ignora</button></td></tr>`;
   }).join('');
-  return head + summary + (r.proposals.length ? `<div class="tablewrap"><table class="bktable"><thead><tr><th class="cbx"><input type="checkbox" id="bk-all" ${sel.length === r.proposals.length ? 'checked' : ''} aria-label="Seleziona tutti"></th><th>Data</th><th>Importo</th><th>Ordinante e causale</th><th>Abbinato a</th><th>Per</th><th>Esito</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
+  return head + files + summary + (r.proposals.length ? `${peopleDatalist()}
+    <div class="tablewrap"><table class="bktable"><thead><tr><th class="cbx"><input type="checkbox" id="bk-all" ${sel.length === r.proposals.length ? 'checked' : ''} aria-label="Seleziona tutti"></th><th>Data</th><th>Importo</th><th>Ordinante e causale</th><th>Abbinato a</th><th>Per</th><th>Esito</th><th></th></tr></thead><tbody>${rowsHtml}</tbody></table></div>
     <div class="bkfoot"><span><b>${sel.length}</b> selezionat${sel.length === 1 ? 'o' : 'i'} · ${eur(tot)}</span>
       <button class="btn" data-act="bank-confirm" ${sel.length ? '' : 'disabled'}>Conferma selezionati</button>
       <button class="btn primary" data-act="bank-confirm-print" ${sel.length ? '' : 'disabled'}>${ICON.print} Conferma e prepara le ricevute</button></div>`
-    : `<div class="empty"><h2>Nessun bonifico da controllare</h2><p>${r.registrati ? 'Quelli di questo estratto sono già stati registrati.' : 'In questo estratto non ci sono bonifici in entrata. Prova “Mostra anche le altre entrate”.'}</p></div>`);
+    : `<div class="empty"><h2>Nessun bonifico da controllare</h2><p>${r.registrati ? 'Quelli di questo periodo sono già stati registrati.' : 'In questo periodo non ci sono bonifici in entrata. Prova “Mostra anche le altre entrate”.'}</p></div>`);
 }
 
 function bkAssign(hash, personId) {
   const st = App.bk.rows[hash], pr = App.bk.res.proposals.find((x) => x.hash === hash);
   st.personId = personId; st.inc = !!personId;
+  st.payer = personId ? payerFor(App.data.persons[personId], pr) : '';
   if (personId && !voceOptionsFor(App.data.persons[personId], pr.date, null).includes(st.target)) st.target = 'tessera';
   render();
 }
@@ -508,12 +541,15 @@ function bkPickModal(hash) {
 }
 function bkItems(hashes) {
   const bk = App.bk;
-  return hashes.map((h) => { const p = bk.res.proposals.find((x) => x.hash === h), st = bk.rows[h]; return { hash: h, date: p.date, valuta: p.valuta, importo: p.importo, descr: p.descr, payerKey: p.payerKey, personId: st.personId, targetKey: st.target }; });
+  return hashes.map((h) => { const p = bk.res.proposals.find((x) => x.hash === h), st = bk.rows[h]; return { hash: h, date: p.date, valuta: p.valuta, importo: p.importo, descr: p.descr, payerKey: p.payerKey, personId: st.personId, targetKey: st.target, payer: st.payer }; });
 }
 async function bkReload(extra) {
-  const res = await window.api.bankOpen({ file: App.bk.res.file, mapping: App.bk.res.mapping, all: App.bk.res.all, ...extra });
-  if (res.needMapping) return bkMappingModal(res);
+  Object.assign(bkOpts(), extra);
+  bkSetResult(await window.api.bankView(bkOpts())); render();
+}
+function bkLoaded(res) {
   bkSetResult(res); render();
+  toast(`${res.loaded.n} movimenti letti: ${res.loaded.nuovi} nuovi, ${res.loaded.n - res.loaded.nuovi} già presenti.`);
 }
 function bkMappingModal(res) {
   const opt = (sel, blank) => `<option value="">${blank}</option>${res.headers.map((h, i) => `<option value="${i}" ${String(i) === String(sel) ? 'selected' : ''}>${esc(h || `Colonna ${i + 1}`)}</option>`).join('')}`;
@@ -531,7 +567,7 @@ function bkMappingModal(res) {
       const mapping = { headerRow: res.headerRow, data: Number(g('bm-data')), descr: Number(g('bm-descr')) };
       if (g('bm-dare') !== '') { mapping.avere = Number(g('bm-avere')); mapping.dare = Number(g('bm-dare')); } else mapping.importo = Number(g('bm-avere'));
       closeModal();
-      try { const r = await window.api.bankOpen({ file: res.file, mapping }); if (r.needMapping) toast('Non riesco a leggere il file con queste colonne.'); else { bkSetResult(r); render(); } } catch (e) { toast('Errore: ' + e.message); }
+      try { const r = await window.api.bankOpen({ file: res.file, mapping, ...bkOpts() }); if (r.needMapping) toast('Non riesco a leggere il file con queste colonne.'); else bkLoaded(r); } catch (e) { toast('Errore: ' + e.message); }
     });
   });
 }
@@ -1012,23 +1048,21 @@ function openPrintDialog(keys, opts = {}) {
     top.voce = opts.rows.every((x) => (x.voce || 'rata') === v0) ? v0 : 'rata';   // voci miste (rata + iscrizione): resta quella di ogni riga
   }
   const defQuotaFor = (st) => (st.tipo === 'annuale' ? s.defaultQuota : st.voce === 'iscrizione' ? s.defaultIscrizioneCorso : s.defaultRetta);
-  const items = spec.map((sp, i) => ({ id: `${sp.key}#${i}`, r: map.get(sp.key), fixed: sp.tipo || null, fixedVoce: sp.voce || null, spPeriodo: sp.periodo || null, spQuota: sp.quota != null ? sp.quota : null, spMethod: sp.method || null, spMin: sp.minDate || null, spFresh: !!sp.fresh, i })).filter((x) => x.r)
+  const items = spec.map((sp, i) => ({ id: `${sp.key}#${i}`, r: map.get(sp.key), fixed: sp.tipo || null, fixedVoce: sp.voce || null, spPeriodo: sp.periodo || null, spQuota: sp.quota != null ? sp.quota : null, spMethod: sp.method || null, spMin: sp.minDate || null, spFresh: !!sp.fresh, spPayer: sp.intestatario || '', i })).filter((x) => x.r)
     .sort((x, y) => byName(x.r, y.r) || x.i - y.i);
   if (!items.length) return;
   const pages = Math.ceil(items.length / 4);
-  const touched = { quota: false };
   const issued = Numbering.issuedList(App.data);
   const issuedNos = new Set(issued.map((x) => x.no));
   const today = todayIso();
   const localDate = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   // Valori per singola ricevuta: per la tessera partono da quelli salvati sulla tessera, altrimenti dai predefiniti.
   const row = {};
-  const quotaFor = (st) => (touched.quota && st.tipo === top.tipo && (st.tipo === 'annuale' || st.voce === top.voce) ? $('#p-quota').value : defQuotaFor(st));
   items.forEach((it) => {
     const tipo = it.fixed || top.tipo, voce = it.fixedVoce || top.voce, own = tipo === 'annuale', m = it.r.m;
     const reuse = own && !!m.receiptNo && !it.spFresh;
     const st = { tipo, voce, quota: '', method: it.spMethod || (own && m.paymentMethod) || s.defaultPayment, qT: it.spQuota != null || (own && !!m.quota), mT: !!it.spMethod || (own && !!m.paymentMethod), tT: !!it.fixed, vT: !!it.fixedVoce,
-      date: (reuse && m.receiptDate) || today, dT: reuse && !!m.receiptDate, no: null, nT: false, reuse, periodo: it.spPeriodo };
+      date: (reuse && m.receiptDate) || today, dT: reuse && !!m.receiptDate, no: null, nT: false, reuse, periodo: it.spPeriodo, payer: it.spPayer || it.r.p.genitore || '' };
     st.quota = it.spQuota != null ? it.spQuota : (own && m.quota) || defQuotaFor(st);
     row[it.id] = st;
   });
@@ -1059,8 +1093,7 @@ function openPrintDialog(keys, opts = {}) {
         <label id="p-voce-w" hidden>Per il corso<select class="field" id="p-voce">${optList(VOCI, top.voce)}</select></label>
         <label id="p-per" hidden>Mese della rata<input class="field" type="month" id="p-periodo" value="${opts.periodo || thisMonth()}"></label>
         <div class="hint" id="p-corso" hidden></div>
-        <div class="two">
-          <label>Quota predefinita (€)<input class="field" id="p-quota" value="${esc(defQuotaFor(top))}" inputmode="decimal" placeholder="a mano"></label>
+        <div class="one">
           <label>Pagamento predefinito<select class="field" id="p-method">${payOptions(s.defaultPayment, 'Da segnare a mano')}</select></label>
         </div>
         <div class="hint"><b>Tessera associativa</b>: la quota annuale dell’associazione; una ristampa tiene lo stesso numero e la stessa data. <b>Corso</b>: rata mensile o iscrizione di novembre; ogni stampa prende un numero nuovo, la tessera non cambia e il pagamento viene segnato da solo nel Calendario corsisti. Se quota o pagamento restano vuoti c’è lo spazio da compilare a mano.</div>
@@ -1075,7 +1108,8 @@ function openPrintDialog(keys, opts = {}) {
           <select class="field pv" data-rv="${esc(it.id)}" aria-label="Voce del corso ${esc(it.r.p.cognome)}" ${row[it.id].tipo === 'corso' ? '' : 'hidden'}>${optList(VOCI, row[it.id].voce)}</select>
           <div class="pd"><label>Data<input class="field" type="date" data-rd="${esc(it.id)}" value="${row[it.id].date}" aria-label="Data ricevuta ${esc(it.r.p.cognome)}"></label>
             <label>N°<input class="field" type="number" min="1" data-rn="${esc(it.id)}" aria-label="Numero ricevuta ${esc(it.r.p.cognome)}"></label></div>
-          <div class="pwarn" data-rw="${esc(it.id)}"></div></div>`).join('')}</div>
+          <div class="pi ${isMinorP(it.r.p) ? 'minor' : ''}"><label>${isMinorP(it.r.p) ? '<span class="badge minor">MINORENNE</span> Intestata a (genitore pagante)' : 'Intestata a (facoltativo)'}<input class="field" list="people-dl" data-ri="${esc(it.id)}" value="${esc(row[it.id].payer)}" maxlength="120" placeholder="Nome e cognome, anche se non in archivio" autocomplete="off"></label></div>
+          <div class="pwarn" data-rw="${esc(it.id)}"></div></div>`).join('')}</div>${peopleDatalist()}
       </div>
       <div class="preview" id="pv"></div>
     </div></div>
@@ -1126,10 +1160,10 @@ function openPrintDialog(keys, opts = {}) {
         const label = st.reuse ? m.receiptLabel : s.receiptPrefix + String(no).padStart(s.receiptDigits, '0');
         if (!st.reuse) maxNew = Math.max(maxNew == null ? 0 : maxNew, no);
         const per = lt === 'mensile' ? (st.periodo || periodo) : lt === 'corso' ? String(seasonOfDate(st.date)) : '';
-        out.push({ p: it.r.p, m, no, label: label || String(no), quota: st.quota.trim(), method: st.method, date: st.date, tipo: lt, periodo: per });
+        out.push({ p: it.r.p, m, no, label: label || String(no), quota: st.quota.trim(), method: st.method, date: st.date, tipo: lt, periodo: per, payer: st.payer.trim(), minor: isMinorP(it.r.p) });
       }
       out.sort((x, y) => x.no - y.no || x.date.localeCompare(y.date));       // si stampa in ordine di numero
-      const receipts = out.map((x) => ({ key: x.m.key, no: x.no, label: x.label, quota: x.quota, method: x.method, date: x.date, tipo: x.tipo, periodo: x.periodo }));
+      const receipts = out.map((x) => ({ key: x.m.key, no: x.no, label: x.label, quota: x.quota, method: x.method, date: x.date, tipo: x.tipo, periodo: x.periodo, intestatario: x.payer }));
       $('#p-voce-w').hidden = top.tipo !== 'corso';
       $('#p-per').hidden = !items.some((it) => ledgerTipo(row[it.id]) === 'mensile' && !row[it.id].periodo);
       const hasIscr = receipts.some((r) => r.tipo === 'corso');
@@ -1150,7 +1184,7 @@ function openPrintDialog(keys, opts = {}) {
     const recompute = () => {
       for (const it of items) {
         const st = row[it.id];
-        if (!st.qT) { st.quota = quotaFor(st); el('rq', it.id).value = st.quota; }
+        if (!st.qT) { st.quota = defQuotaFor(st); el('rq', it.id).value = st.quota; }
         el('rt', it.id).value = st.tipo; el('rv', it.id).value = st.voce; el('rv', it.id).hidden = st.tipo !== 'corso';
       }
       later();
@@ -1159,7 +1193,6 @@ function openPrintDialog(keys, opts = {}) {
     $('#p-date').addEventListener('input', (e) => { for (const it of items) { const st = row[it.id]; if (!st.dT && e.target.value) st.date = e.target.value; } later(); });
     $('#p-start').addEventListener('input', later);
     $('#p-periodo').addEventListener('input', later);
-    $('#p-quota').addEventListener('input', () => { touched.quota = true; recompute(); });
     $('#p-method').addEventListener('change', (e) => {
       for (const it of items) { const st = row[it.id]; if (!st.mT) { st.method = e.target.value; el('rm', it.id).value = e.target.value; } }
       later();
@@ -1167,13 +1200,11 @@ function openPrintDialog(keys, opts = {}) {
     $('#p-tipo').addEventListener('change', (e) => {
       top.tipo = e.target.value;
       for (const it of items) if (!row[it.id].tT) row[it.id].tipo = top.tipo;
-      if (!touched.quota) $('#p-quota').value = defQuotaFor(top);
       recompute();
     });
     $('#p-voce').addEventListener('change', (e) => {
       top.voce = e.target.value;
       for (const it of items) if (!row[it.id].vT) row[it.id].voce = top.voce;
-      if (!touched.quota) $('#p-quota').value = defQuotaFor(top);
       recompute();
     });
     $('#p-recalc').addEventListener('click', () => {
@@ -1183,7 +1214,8 @@ function openPrintDialog(keys, opts = {}) {
       recompute();
     });
     $('#p-rows').addEventListener('input', (e) => {
-      const kq = e.target.dataset.rq, kd = e.target.dataset.rd, kn = e.target.dataset.rn;
+      const kq = e.target.dataset.rq, kd = e.target.dataset.rd, kn = e.target.dataset.rn, ki = e.target.dataset.ri;
+      if (ki) { row[ki].payer = e.target.value; later(); }
       if (kq) { row[kq].quota = e.target.value; row[kq].qT = true; later(); }
       if (kd) { if (e.target.value) { row[kd].date = e.target.value; row[kd].dT = true; later(); } }
       if (kn) {
@@ -1544,7 +1576,11 @@ document.addEventListener('click', async (e) => {
         if (App.busy && !confirm('Una lettura del file è in corso. Chiudere comunque?')) break;
         await window.api.quit();
         break;
-      case 'bank-open': { const res = await window.api.bankOpen(); if (res.canceled) break; if (res.needMapping) bkMappingModal(res); else { bkSetResult(res); render(); toast(`${res.proposals.length} bonifici da controllare.`); } break; }
+      case 'bank-open': { const res = await window.api.bankOpen(bkOpts()); if (res.canceled) break; if (res.needMapping) bkMappingModal(res); else bkLoaded(res); break; }
+      case 'bank-clear':
+        if (!confirm('Eliminare dall’archivio tutti gli estratti conto memorizzati?\n\nI bonifici già confermati o ignorati restano registrati; i movimenti si potranno ricaricare dai file della banca.')) break;
+        bkSetResult(await window.api.bankClear()); render(); toast('Estratti memorizzati eliminati.');
+        break;
       case 'bank-ignore': {
         const p = App.bk.res.proposals.find((x) => x.hash === act.dataset.h);
         setData(await window.api.bankIgnore([{ hash: p.hash, date: p.date, importo: p.importo, descr: p.descr }]));
@@ -1624,6 +1660,7 @@ document.addEventListener('change', (e) => {
   }
   else if (t.id === 'bk-all') { App.bk.res.proposals.forEach((p) => { if (App.bk.rows[p.hash].personId) App.bk.rows[p.hash].inc = t.checked; }); render(); }
   else if (t.hasAttribute('data-bkall')) bkReload({ all: t.checked }).catch((e) => toast('Errore: ' + e.message));
+  else if (t.hasAttribute('data-bkq')) bkReload({ quarter: t.value }).catch((e) => toast('Errore: ' + e.message));
   else if (t.dataset.bkv) { App.bk.rows[t.dataset.bkv].target = t.value; render(); }
   else if (t.dataset.cssel) { t.checked ? App.cs.sel.add(t.dataset.cssel) : App.cs.sel.delete(t.dataset.cssel); render(); }
   else if (t.id === 'av-all') { App.avvisi.groups.forEach((g) => (t.checked ? App.avSel.add(g.email) : App.avSel.delete(g.email))); render(); }
@@ -1641,6 +1678,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.dataset.filter === 'q') { App.filters.q = t.value; renderTable(); }
+  if (t.dataset.bkpay && App.bk) App.bk.rows[t.dataset.bkpay].payer = t.value;
   if (['s-next', 's-prefix', 's-digits'].includes(t.id)) {
     const p = $('#s-prefix').value, d = Math.max(1, parseInt($('#s-digits').value, 10) || 4), n = Math.max(1, parseInt($('#s-next').value, 10) || 1);
     $('#numprev').textContent = p + String(n).padStart(d, '0');
@@ -1651,6 +1689,11 @@ document.addEventListener('focusout', async (e) => {
     const p = App.data.persons[App.data.memberships[App.detailKey].personId];
     const val = e.target.value.replace(/\s+/g, ' ').trim();
     if (p && (p.professione || '') !== val) { setData(await window.api.updatePerson(p.id, { professione: val })); e.target.value = val; toast(val ? 'Professione salvata.' : 'Professione rimossa.'); }
+  }
+  if (e.target.id === 'genitore' && App.detailKey) {
+    const p = App.data.persons[App.data.memberships[App.detailKey].personId];
+    const val = e.target.value.replace(/\s+/g, ' ').trim();
+    if (p && (p.genitore || '') !== val) { setData(await window.api.updatePerson(p.id, { genitore: val })); e.target.value = val; renderTableIfAny(); toast(val ? 'Genitore pagante salvato.' : 'Genitore pagante rimosso.'); }
   }
   if (e.target.id === 'note' && App.detailKey) {
     const m = App.data.memberships[App.detailKey];

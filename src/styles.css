@@ -372,3 +372,18 @@ dl.kv.kv-wide { grid-template-columns: 220px 1fr; margin-top: 8px; }
 .bpitem { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .bpitem:hover, .bpitem:focus-visible { border-color: var(--accent, currentColor); background: var(--hover, var(--bg)); }
 .bpitem span { color: var(--muted); font-size: 13px; }
+.print-grid .one { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.print-grid .one .field { width: 100%; min-width: 0; }
+/* Minorenni: da associare al genitore che paga */
+.badge.minor { background: var(--org-bg); color: var(--org-tx); border-color: var(--org-bd); font-weight: 700; }
+.badge.minor.todo-parent { background: var(--org-bd); color: #fff; }
+.minor-row td:first-child, .bk-minor td:first-child { box-shadow: inset 4px 0 0 var(--org-bd); }
+.minor-row td, .bk-minor td { background: color-mix(in srgb, var(--org-bg) 45%, transparent); }
+.bkminor { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; align-items: flex-start; }
+.bkminor .field { width: 100%; }
+.prow .pi { margin-top: 2px; } .prow .pi label { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); font-weight: 500; }
+.prow .pi.minor { padding: 6px 8px; border-radius: 8px; background: var(--org-bg); border: 1px solid var(--org-bd); } .prow .pi.minor label { color: var(--org-tx); }
+.bkfiles { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.bkfiles summary { cursor: pointer; }
+.bkft { width: 100%; margin: 10px 0; border-collapse: collapse; font-size: 13px; } .bkft td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--line); }
+.bkbar select.field { width: auto; padding: 6px 8px; font-size: 13.5px; }

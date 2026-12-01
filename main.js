@@ -264,17 +264,23 @@ handle('archive:change', async ({ reset }) => {
 handle('dashboard:data', () => D.dashboard(state, localIso()));
 
 // ---------- Estratto conto: bonifici ----------
-handle('bank:open', async ({ file: given, mapping, all } = {}) => {
+// Vista sugli estratti memorizzati: tutti, oppure un solo trimestre.
+const bankView = ({ all, quarter } = {}) => ({ all: !!all, quarter: quarter || '', ...K.analyze(state, K.storedStatements(state), { all: !!all, quarter }), files: state.bankFiles, quarters: K.quartersOf(state), stored: Object.keys(state.bankMov).length });
+handle('bank:view', (opts) => bankView(opts));
+handle('bank:clear', () => { K.clearStatements(state); saveState(); return bankView(); });
+handle('bank:open', async ({ file: given, mapping, all, quarter } = {}) => {
   let file = given || (process.env.TESSERATI_SMOKE && process.env.TESSERATI_BANK_FILE) || null;   // la variabile serve solo ai test automatici
   if (!file) {
     const r = await dialog.showOpenDialog(win, { title: 'Scegli l\'estratto conto della banca', defaultPath: app.getPath('downloads'), properties: ['openFile'], filters: [{ name: 'Estratto conto', extensions: ['pdf', 'xlsx', 'csv', 'txt'] }, { name: 'Tutti i file', extensions: ['*'] }] });
     if (r.canceled || !r.filePaths[0]) return { canceled: true };
     file = r.filePaths[0];
   }
-  const parsed = await readStatement(file, mapping);                // il file si legge e basta: non viene copiato né salvato
+  const parsed = await readStatement(file, mapping);                // il file originale non viene copiato: si memorizzano i movimenti letti
   const name = path.basename(file);
   if (parsed.needMapping) return { file, name, needMapping: true, headers: parsed.headers, headerRow: parsed.headerRow };
-  return { file, name, kind: parsed.kind, all: !!all, mapping: parsed.mapping || null, ...K.analyze(state, parsed, { all: !!all }) };
+  const loaded = K.storeStatement(state, parsed, name);
+  saveState();
+  return { ...bankView({ all, quarter }), loaded };
 });
 handle('bank:confirm', ({ items }) => { const r = K.applyBank(state, items); saveState(); return { ...r, ...snapshot() }; });
 handle('bank:ignore', ({ items }) => { K.ignoreBank(state, items); saveState(); return snapshot(); });

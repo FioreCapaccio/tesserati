@@ -80,4 +80,12 @@ function renderMail(mail, assoc, group) {
   return { to: group.email, subject: fill(mail.subject || DEFAULT_SUBJECT).replace(/\s+/g, ' ').trim(), text: fill(mail.body || DEFAULT_BODY) };
 }
 
-module.exports = { EMAIL_RE, isEmail, DEFAULT_SUBJECT, DEFAULT_BODY, daysBetween, latestByPerson, dueReminders, renderMail, contactsText };
+// Minorenne alla data indicata (nascita ISO). Senza data di nascita non lo si può dire: false.
+function isMinor(nascita, todayIso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(nascita || ''), t = /^(\d{4})-(\d{2})-(\d{2})/.exec(todayIso || '');
+  if (!m || !t) return false;
+  const diciottesimo = `${Number(m[1]) + 18}-${m[2]}-${m[3]}`;
+  return `${t[1]}-${t[2]}-${t[3]}` < diciottesimo;
+}
+
+module.exports = { isMinor, EMAIL_RE, isEmail, DEFAULT_SUBJECT, DEFAULT_BODY, daysBetween, latestByPerson, dueReminders, renderMail, contactsText };

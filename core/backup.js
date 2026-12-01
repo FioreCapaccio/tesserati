@@ -53,6 +53,12 @@ function checkStructure(data) {
     if (typeof data.bank !== 'object' || Array.isArray(data.bank)) add('Registro dei bonifici non valido.');
     else for (const [h, b] of Object.entries(data.bank)) if (!b || !['confermato', 'ignorato'].includes(b.status) || !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '') || !(Number(b.importo) > 0)) add(`Bonifico ${h}: voce non valida.`);
   }
+  for (const [id, p] of Object.entries(data.persons)) if (p && p.genitore != null && typeof p.genitore !== 'string') add(`Anagrafica ${id}: genitore non valido.`);
+  if (data.bankMov != null) {
+    if (typeof data.bankMov !== 'object' || Array.isArray(data.bankMov)) add('Estratti conto memorizzati non validi.');
+    else for (const [h, b] of Object.entries(data.bankMov)) if (!b || !/^\d{4}-\d{2}-\d{2}$/.test(b.date || '') || typeof b.descr !== 'string' || !(Number(b.avere) > 0 || Number(b.dare) > 0)) add(`Movimento ${h}: voce non valida.`);
+  }
+  if (data.bankFiles != null && (!Array.isArray(data.bankFiles) || data.bankFiles.some((f) => !f || typeof f.name !== 'string'))) add('Elenco degli estratti caricati non valido.');
   if (data.bankAliases != null) {
     if (typeof data.bankAliases !== 'object' || Array.isArray(data.bankAliases) || Object.values(data.bankAliases).some((l) => !Array.isArray(l) || l.some((x) => typeof x !== 'string'))) add('Abbinamenti degli ordinanti non validi.');
   }

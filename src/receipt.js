@@ -39,7 +39,7 @@
 
   function cell(item, assoc) {
     if (!item) return '<div class="cell"></div>';
-    const { p, m, label, quota, date, method, tipo, periodo } = item;
+    const { p, m, label, quota, date, method, tipo, periodo, payer, minor } = item;
     const mensile = tipo === 'mensile';
     const corso = tipo === 'corso';
     const q = formatQuota(quota);
@@ -62,6 +62,7 @@
         <div class="r causale"><span class="l">Causale</span><span class="v">${esc(causale(tipo, periodo))}</span></div>
         ${row('Tessera ID', p.id)}
         ${row('Tesserato', `${p.cognome} ${p.nome}`)}
+        ${payer || minor ? row('Intestata a', payer) : ''}
         ${row('Nato/a il', nasc)}
         ${row('Codice fiscale', p.cf)}
         ${row('Residenza', resid)}
@@ -97,7 +98,7 @@
   .title b { font-size: 11pt; letter-spacing: 0; }
   .date { font-size: 7.6pt; color: #555; margin-bottom: 2.4mm; text-align: right; }
   .rows { border-top: .2mm solid #bbb; }
-  .r { display: flex; gap: 2mm; padding: 1.15mm 0; border-bottom: .2mm solid #d9d4cd; }
+  .r { display: flex; gap: 2mm; padding: .85mm 0; border-bottom: .2mm solid #d9d4cd; }
   .l { flex: 0 0 28mm; color: #666; font-size: 7.4pt; text-transform: uppercase; letter-spacing: .03em; padding-top: .3mm; }
   .v { flex: 1; font-weight: 600; word-break: break-word; }
   .causale .v { font-size: 9pt; }

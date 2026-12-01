@@ -695,6 +695,49 @@ console.log(`\n${n} test superati`);
     assert.ok(B.verifyBackup(old).ok);
   });
 
+  t('estratti memorizzati: trimestri e periodi parziali si sommano senza doppioni, vista per trimestre', () => {
+    const s = mkState();
+    const q3 = [mv('2026-07-10', 20, 'Bonifico a vs favore *VERDI PAOLO tessera'), { date: '2026-08-02', valuta: null, dare: 90, avere: null, descr: 'Pagamento fornitore' }];
+    const parziale = [q3[0], mv('2026-10-05', 125, 'Bonifico a vs favore *ROSSI ANNA MARIA rata novembre')];             // si sovrappone al primo e arriva nel trimestre dopo
+    const r1 = K.storeStatement(s, { movements: q3, saldoIniziale: 100, saldoFinale: 30 }, 'luglio-settembre.pdf');
+    assert.deepStrictEqual([r1.n, r1.nuovi, r1.quadratura.ok], [2, 2, true]);
+    const r2 = K.storeStatement(s, { movements: parziale }, 'parziale.csv');
+    assert.deepStrictEqual([r2.n, r2.nuovi], [2, 1]);                                                                   // il movimento di luglio c'era già
+    assert.strictEqual(Object.keys(s.bankMov).length, 3);
+    assert.deepStrictEqual(K.quartersOf(s).map((x) => x.id), ['2026-Q4', '2026-Q3']);
+    const all = K.analyze(s, K.storedStatements(s)), q4 = K.analyze(s, K.storedStatements(s), { quarter: '2026-Q4' });
+    assert.deepStrictEqual([all.proposals.length, q4.proposals.length, q4.movimenti], [2, 1, 1]);
+    assert.strictEqual(s.bankFiles.length, 2);
+    // l'impronta delle entrate non cambia rispetto a un caricamento diretto del file
+    assert.strictEqual(K.analyze(s, { movements: [q3[0]] }).proposals[0].hash, all.proposals.find((x) => x.importo === 20).hash);
+    assert.ok(B.verifyBackup(B.makeBackup(s, '1.8.0')).ok);
+    const bad = JSON.parse(JSON.stringify(B.makeBackup(s, '1.8.0'))); bad.data.bankMov[Object.keys(bad.data.bankMov)[0]].descr = 5; bad.sha256 = B.sha256(JSON.stringify(bad.data));
+    assert.ok(!B.verifyBackup(bad).ok);
+    K.clearStatements(s);
+    assert.deepStrictEqual([Object.keys(s.bankMov).length, s.bankFiles.length], [0, 0]);
+  });
+  t('minorenni: genitore pagante dal bonifico, sulla scheda e come intestatario della ricevuta', () => {
+    const R = require('../core/reminders');
+    assert.ok(R.isMinor('2015-05-26', '2026-05-25') && !R.isMinor('2015-05-26', '2033-05-26') && R.isMinor('2015-05-26', '2033-05-25') && !R.isMinor('', '2026-01-01'));
+    const s = mkState();
+    s.persons['2'].nascita = '2015-05-26';                                                                                // Zoe Neri è minorenne
+    const prop = an(s, mv('2026-10-05', 125, 'Bonifico a vs favore *BIANCHI LUISA Campus estivo Neri Zoe'))[0];
+    assert.strictEqual(prop.payer, 'Bianchi Luisa');                                                                      // il nome dell'ordinante, da correggere a mano
+    const r = K.applyBank(s, [{ ...prop, targetKey: 'rata:2026-11', payer: 'Luisa Bianchi (non in archivio)' }]);
+    assert.strictEqual(s.persons['2'].genitore, 'Luisa Bianchi (non in archivio)');
+    assert.strictEqual(r.rows[0].intestatario, 'Luisa Bianchi (non in archivio)');
+    // un adulto con lo stesso campo: l'intestatario resta solo sulla ricevuta, non diventa "genitore"
+    const p4 = an(s, mv('2026-10-06', 20, 'Bonifico a vs favore *VERDI PAOLO tessera'))[0];
+    const r4 = K.applyBank(s, [{ ...p4, targetKey: 'tessera', payer: 'Azienda Srl' }]);
+    assert.strictEqual(s.persons['4'].genitore, undefined); assert.strictEqual(r4.rows[0].intestatario, 'Azienda Srl');
+    // stampa: l'intestatario va nel registro delle ricevute e, per un minorenne, sulla scheda
+    const k = Object.values(s.memberships).find((m) => m.personId === '2').key;
+    S.commitPrint(s, [{ key: k, no: 70, label: '70', quota: '125', method: 'Bonifico', date: '2026-10-12', tipo: 'mensile', periodo: '2026-11', intestatario: '  Mario   Neri ' }], 71, new Date('2026-10-12T10:00:00Z'));
+    assert.strictEqual(s.receipts[s.receipts.length - 1].intestatario, 'Mario Neri'); assert.strictEqual(s.persons['2'].genitore, 'Mario Neri');
+    S.updatePerson(s, '2', { genitore: '' }); assert.strictEqual(s.persons['2'].genitore, '');
+    const e = S.emptyState(); assert.deepStrictEqual([e.bankMov, e.bankFiles], [{}, []]);
+  });
+
   // ---- file veri: Excel e CSV generati qui con dati inventati; il PDF di un estratto reale solo se indicato (TESSERATI_TEST_PDF) ----
   (async () => {
     const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bank-'));

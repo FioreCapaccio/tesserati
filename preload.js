@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('api', {
   purgeTrash: (id) => call('person:purge', id),
   resetOverrides: (id) => call('person:reset-overrides', id),
   bankOpen: (opts) => call('bank:open', opts || {}),
+  bankView: (opts) => call('bank:view', opts || {}),
+  bankClear: () => call('bank:clear'),
   bankConfirm: (items) => call('bank:confirm', { items }),
   bankIgnore: (items) => call('bank:ignore', { items }),
   dashboardData: () => call('dashboard:data'),

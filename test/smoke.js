@@ -136,7 +136,10 @@ module.exports = ({ win, state, saveState, S, app }) => {
       await js(`document.querySelector('[data-act=print-one]').click()`); await wait(700);
       await js(`(()=>{const t=document.getElementById('p-tipo');t.value='corso';t.dispatchEvent(new Event('change',{bubbles:true}));})()`);
       log('scelte del tipo =', JSON.stringify(await js(`[...document.getElementById('p-tipo').options].map(o=>o.textContent)`)), '| voci del corso =', JSON.stringify(await js(`[...document.getElementById('p-voce').options].map(o=>o.textContent)`)));
-      await setv('p-quota', '40'); await setv('p-periodo', '2026-11'); await wait(800);
+      log('campo "Quota predefinita" nella stampa =', await js(`!!document.getElementById('p-quota')`), '| campo intestatario per riga =', await js(`!!document.querySelector('[data-ri]')`));
+      await js(`(()=>{const q=document.querySelector('[data-rq]');q.value='40';q.dispatchEvent(new Event('input',{bubbles:true}));const i=document.querySelector('[data-ri]');i.value='Mario Rossi (genitore)';i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+      await setv('p-periodo', '2026-11'); await wait(800);
+      log('intestatario sulla ricevuta =', await js(`openPrintDialog.current.receipts[0].intestatario`), '| in anteprima =', await js(`openPrintDialog.current.html.includes('Intestata a') && openPrintDialog.current.html.includes('Mario Rossi (genitore)')`));
       const rp = await js(`openPrintDialog.current.receipts[0]`);
       const rh = await js(`openPrintDialog.current.html`);
       log('ricevuta corso/rata: tipo/periodo/quota =', rp.tipo, rp.periodo, rp.quota, '| titolo =', rh.includes('Ricevuta corso'), '| causale =', rh.includes('Corso 2026/27 – rata di novembre 2026'), '| "Rata del corso versata" =', rh.includes('Rata del corso versata'));
@@ -170,6 +173,7 @@ module.exports = ({ win, state, saveState, S, app }) => {
       await js(`App.filters.corsisti='';render()`);
       await js(`document.querySelector('[data-nav=corsisti]').click()`); await wait(1200);
       log('menu: voci calendario =', JSON.stringify(await js(`[...document.querySelectorAll('.nav span:nth-child(2)')].map(e=>e.textContent).filter(t=>/Calendario/.test(t))`)), '| stagione =', await js(`App.corsi.label`), '| voci =', await js(`App.corsi.items.length`), '| mese iniziale =', await js(`App.corsi.months[App.cs.mi]`));
+      await js(`App.cs.mi=Math.max(0,App.corsi.months.indexOf('2026-11'));render()`); await wait(300);   // il mese di partenza dipende da "oggi": si fissa novembre
       await shot('25-calendario-corsisti-mese');
       const entry = `${PA}|2026-11`;
       await js(`document.querySelector('[data-act=cs-pay][data-e="${entry}"]').click()`); await wait(900);
@@ -207,6 +211,10 @@ module.exports = ({ win, state, saveState, S, app }) => {
       log('estratto:', JSON.stringify(bres));
       log('abbinati =', JSON.stringify(await js(`App.bk.res.proposals.filter(p=>p.personId).map(p=>({imp:p.importo, a:App.data.persons[p.personId].cognome+' '+App.data.persons[p.personId].nome, how:p.candidates[0].how, voce:App.bk.rows[p.hash].target, c:p.confidence}))`)));
       await shot('30-bonifici-proposte');
+      log('estratti memorizzati =', await js(`App.bk.res.files.length`), '| movimenti archiviati =', await js(`App.bk.res.stored`), '| trimestri =', await js(`JSON.stringify(App.bk.res.quarters)`), '| select "Per" disattivati =', await js(`document.querySelectorAll('[data-bkv]:disabled').length`), '| minorenni in elenco =', await js(`document.querySelectorAll('.bkminor').length`));
+      await js(`bkReload({quarter: App.bk.res.quarters[0] ? App.bk.res.quarters[0].id : ''})`); await wait(400);
+      log('vista per trimestre: righe =', await js(`App.bk.res.proposals.length`), '| periodo =', await js(`App.bkOpts.quarter`));
+      await js(`bkReload({quarter: ''})`); await wait(300);
       // riga non abbinata: la casella chiede il tesserato, il selettore abbina e spunta
       const un = await js(`(App.bk.res.proposals.find(p=>!App.bk.rows[p.hash].personId)||{}).hash||''`);
       if (un) {

@@ -1,7 +1,7 @@
 'use strict';
 // Logica dei dati (senza dipendenze da Electron): importazione, aggiornamenti, stampa.
 
-const { DEFAULT_SUBJECT, DEFAULT_BODY } = require('./reminders');
+const { DEFAULT_SUBJECT, DEFAULT_BODY, isMinor } = require('./reminders');
 const Corsi = require('./corsi');
 
 const DEFAULT_SETTINGS = {
@@ -29,7 +29,7 @@ const DEFAULT_SETTINGS = {
 };
 
 function emptyState() {
-  return { version: 1, settings: structuredClone(DEFAULT_SETTINGS), persons: {}, memberships: {}, imports: [], mailLog: [], trash: {}, receipts: [], bank: {}, bankAliases: {} };
+  return { version: 1, settings: structuredClone(DEFAULT_SETTINGS), persons: {}, memberships: {}, imports: [], mailLog: [], trash: {}, receipts: [], bank: {}, bankAliases: {}, bankMov: {}, bankFiles: [] };
 }
 
 function normalizeState(s) {
@@ -46,6 +46,8 @@ function normalizeState(s) {
   out.receipts = Array.isArray(out.receipts) ? out.receipts : [];
   out.bank = out.bank && typeof out.bank === 'object' && !Array.isArray(out.bank) ? out.bank : {};
   out.bankAliases = out.bankAliases && typeof out.bankAliases === 'object' && !Array.isArray(out.bankAliases) ? out.bankAliases : {};
+  out.bankMov = out.bankMov && typeof out.bankMov === 'object' && !Array.isArray(out.bankMov) ? out.bankMov : {};
+  out.bankFiles = Array.isArray(out.bankFiles) ? out.bankFiles : [];
   return out;
 }
 
@@ -144,6 +146,7 @@ function updatePerson(state, id, patch) {
   if (!p) return;
   if ('note' in patch) p.note = String(patch.note || '');
   if ('professione' in patch) p.professione = String(patch.professione || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if ('genitore' in patch) p.genitore = String(patch.genitore || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if ('noEmail' in patch) p.noEmail = !!patch.noEmail;
   if ('corsista' in patch) p.corsista = !!patch.corsista;
 }
@@ -173,6 +176,8 @@ function commitPrint(state, receipts, nextReceipt, now = new Date()) {
     const tipo = ['mensile', 'corso'].includes(r.tipo) ? r.tipo : 'annuale';
     const method = validPayment(r.method) ? (r.method || '') : '';
     const entry = { tipo, periodo: tipo === 'annuale' ? '' : (r.periodo || ''), no: r.no, label: r.label, date: r.date || '', key: r.key, personId: m.personId, nome: p ? `${p.cognome} ${p.nome}`.trim() : '', quota: r.quota || '', method, at: now.toISOString() };
+    const payer = String(r.intestatario || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (payer) { entry.intestatario = payer; if (p && isMinor(p.nascita, now.toISOString().slice(0, 10))) p.genitore = payer; }   // il genitore pagante resta sulla scheda del minorenne
     if (tipo === 'annuale') {
       m.printed = true;
       m.printedAt = now.toISOString();

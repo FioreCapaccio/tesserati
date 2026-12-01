@@ -33,7 +33,8 @@ I dati restano solo sul computer.
 9. **Bonifici** (menu *Bonifici*): carica l'**estratto conto** della banca (PDF, Excel .xlsx o CSV). L'app trova le entrate che sono bonifici, le **abbina ai tesserati**
    (nome nella causale; se paga un genitore o un altro, si sceglie la persona e l'app ricorda quell'ordinante), propone la voce (tessera, rata del mese, iscrizione al corso)
    e mostra un'**affidabilità**. Controlli e *Conferma*: i corsisti risultano pagati **con la data del bonifico**, la tessera riceve importo e metodo *Bonifico*;
-   *Conferma e prepara le ricevute* apre la stampa già compilata. Il file è solo letto: non viene copiato né salvato, restano solo i bonifici confermati o ignorati.
+   *Conferma e prepara le ricevute* apre la stampa già compilata. I **movimenti letti si memorizzano** nell'archivio (non il file originale): puoi caricare un trimestre alla volta, estratti parziali o l'anno intero, senza doppioni, e guardare un solo trimestre dal menu *Periodo*. Gli estratti memorizzati si possono eliminare dalla vista Bonifici (i bonifici già confermati o ignorati restano registrati). Nella colonna *Per* si sceglie tessera, iscrizione al corso o rata.
+   **Minorenni**: sono evidenziati nell'elenco (*da associare al genitore pagante*) e nei bonifici; il **genitore pagante** si scrive a mano (anche se non è in archivio), resta sulla scheda e compare come *Intestata a* sulla ricevuta.
    Per i PDF verifica che i movimenti **quadrino con i saldi** dell'estratto. I bonifici in attesa di ricevuta sono evidenziati (badge, filtro nell'elenco, Dashboard).
 10. **Calendario tesserati**: vista mese/anno; rosso = scaduta, arancione ≤ 30 gg, giallo ≤ 90 gg, verde oltre
    (soglie modificabili). L'occhio barrato rimuove una tessera dal calendario (resta nell'archivio).
