@@ -75,7 +75,7 @@
       <div class="quota"><span>${mensile ? 'Rata del corso versata' : corso ? 'Iscrizione al corso versata' : 'Quota associativa versata'}</span><b>${q ? esc(q) : '€ <i class="line"></i>'}</b></div>
       <div class="pay"><span class="l2">Metodo di pagamento</span>${method ? `<b>${esc(method)}</b>` : ['Contanti', 'POS', 'Bonifico'].map((x) => `<span class="opt"><i class="box"></i>${x}</span>`).join('')}</div>
       <div class="foot">
-        <div class="sig"><i></i><span>Firma per l’associazione</span></div>
+        ${window.TIMBRO_FIRMA ? `<img class="stamp" src="${window.TIMBRO_FIRMA}" alt="Timbro e firma dell’associazione">` : '<div class="sig"><i></i><span>Firma per l’associazione</span></div>'}
         ${assoc.nota ? `<div class="nota">${esc(assoc.nota)}</div>` : ''}
       </div>
     </div>`;
@@ -98,7 +98,7 @@
   .title b { font-size: 11pt; letter-spacing: 0; }
   .date { font-size: 7.6pt; color: #555; margin-bottom: 2.4mm; text-align: right; }
   .rows { border-top: .2mm solid #bbb; }
-  .r { display: flex; gap: 2mm; padding: .85mm 0; border-bottom: .2mm solid #d9d4cd; }
+  .r { display: flex; gap: 2mm; padding: .7mm 0; border-bottom: .2mm solid #d9d4cd; }
   .l { flex: 0 0 28mm; color: #666; font-size: 7.4pt; text-transform: uppercase; letter-spacing: .03em; padding-top: .3mm; }
   .v { flex: 1; font-weight: 600; word-break: break-word; }
   .causale .v { font-size: 9pt; }
@@ -111,11 +111,12 @@
   .pay b { font-size: 10pt; }
   .pay .opt { display: inline-flex; align-items: center; gap: 1.4mm; }
   .box { display: inline-block; width: 3.4mm; height: 3.4mm; border: .3mm solid #1d1717; }
-  .foot { margin-top: auto; display: flex; flex-direction: column; gap: 2mm; }
+  .foot { margin-top: auto; display: flex; flex-direction: row-reverse; align-items: flex-end; justify-content: space-between; gap: 3mm; }
   .sig { align-self: flex-end; width: 46mm; text-align: center; }
   .sig i { display: block; height: 9mm; border-bottom: .25mm solid #1d1717; }
   .sig span { font-size: 6.8pt; color: #666; }
-  .nota { font-size: 6.4pt; color: #666; line-height: 1.25; }
+  .stamp { flex: 0 0 36mm; width: 36mm; height: auto; }
+  .nota { flex: 1; font-size: 6.4pt; color: #666; line-height: 1.25; }
   `;
   const PREVIEW_CSS = `html,body{background:#d9d2c7}body{padding:14px 0}.page{margin:0 auto 18px;box-shadow:0 2px 14px rgba(0,0,0,.25)}`;
 
